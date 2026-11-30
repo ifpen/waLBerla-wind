@@ -18,6 +18,8 @@
         #include <hip/hip_runtime.h>
     #endif
 
+#include "gpu/ErrorChecking.h"
+
 #define HOST_DEVICE_PREFIX __host__ __device__
 #define HOST_PREFIX __host__
 #define DEVICE_PREFIX __device__
