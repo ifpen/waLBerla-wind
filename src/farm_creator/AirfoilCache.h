@@ -299,8 +299,8 @@ namespace turbine_core {
                 real_t *d_aoa;
                 Vector2<real_t> *d_polar;
 
-                gpuMalloc(&d_aoa, nPoints*sizeof(real_t*));
-                gpuMalloc(&d_polar, nPoints*sizeof(Vector2<real_t>*));
+                gpuMalloc(&d_aoa, nPoints*sizeof(real_t));
+                gpuMalloc(&d_polar, nPoints*sizeof(Vector2<real_t>));
 
                 gpuMemcpy(d_aoa, interpolatorCpu->x(), nPoints*sizeof(real_t), gpuMemcpyHostToDevice);
                 gpuMemcpy(d_polar, interpolatorCpu->y(), nPoints*sizeof(Vector2<real_t>), gpuMemcpyHostToDevice);
