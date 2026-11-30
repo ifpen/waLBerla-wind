@@ -150,11 +150,12 @@ namespace turbine_core {
                 free(x_); free(y_); free(weight_);
                 x_      = (Domain*)   malloc(nPoints_ * sizeof(Domain)  );
                 y_      = (Codomain*) malloc(nPoints_ * sizeof(Codomain));
-                weight_ = (Domain*)   calloc(nPoints_, sizeof(Domain));
+                weight_ = (Domain*)   malloc(nPoints_ * sizeof(Domain)  );
 
                 for(uint_t i = 0; i < nPoints_; ++i) {
                     x_[i] = x[i];
                     y_[i] = y[i];
+                    weight_[i] = Domain(0);
                 }
 
                 for(uint_t k = 0; k < nPoints_; ++k) {
