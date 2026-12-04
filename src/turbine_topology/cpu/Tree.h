@@ -489,14 +489,67 @@ namespace turbine_core {
                                 power += orientation.getInverse().rotate((position - reference->position) % forcePoints[p].forcesGlobal)[2] * powerFactor;
                             }
                         }
+                        // end if blade
+                    } else if (!!(component->componentType() & ComponentType::ROTOR_DISK)) {
+                        const auto & blockBB = blockInfo.getAABB();
+                        const auto position = component->discretisation()->points()[0].position;
+                        if( blockBB.contains(position) ) {
+                            auto reference = component->getReferencePointFromParent();
+                            auto orientation = reference->orientation;
+                            auto forcePoint = component->forceModel()->points()[0];
+                            // the "force" for the actuator disk is actually a pressure
+                            // (N/m2) = (kg/m/s2)
+                            const real_t factor = Conversion::C_m() / ( Conversion::C_l() * Conversion::C_t() * Conversion::C_t() );
+                            const real_t radius = dynamic_cast<discretisation::Disk*>(component->discretisation())->radius() * Conversion::C_l();
+                            const real_t area = math::pi * pow(radius,2);
 
-                    } // if blade
+                            const real_t thrustFactor = factor * area;
+                            thrust += orientation.getInverse().rotate(forcePoint.forcesGlobal)[2] * thrustFactor;
+                        }
+                        // end if rotor disk
+                    }
+
 
                     for( auto & child : children_ ) {
                         child.do_calculatePowerAndThrust(blockInfo, power, thrust);
                     }
                 } // function do_calculatePowerAndThrust
+                
+                HOST_PREFIX void do_getDiskPerformance( const blockforest::BlockInfo & blockInfo,
+                                                        real_t & uRotor, real_t & rho, real_t & cp, real_t & ct
+                ) {
 
+                    if(!!(component->componentType() & ComponentType::ROTOR_DISK)) {
+                        const auto & blockBB = blockInfo.getAABB();
+                        auto * diskPoint = component->discretisation()->points();
+
+                        if(blockBB.contains(diskPoint[0].position)) {
+                            auto * forceModel = component->forceModel();
+                            auto * forcePoint = forceModel ? forceModel->points() : nullptr;
+
+                            if(forcePoint != nullptr) {
+                                const real_t rotorVelocity = fabs(
+                                    diskPoint[0].orientation.getInverse().rotate(forcePoint[0].windVelocityGlobal)[2]
+                                );
+                                const real_t density = forcePoint[0].density;
+                                real_t cp_{}, ct_{};
+
+                                if(forceModel->getDiskCoefficients(rotorVelocity, cp_, ct_)) {
+                                    uRotor += rotorVelocity;
+                                    rho += density;
+                                    cp += cp_;
+                                    ct += ct_;
+                                }
+                            }
+                        }
+                    }
+
+                    for(auto & child : children_) {
+                        child.do_getDiskPerformance(blockInfo, uRotor, rho, cp, ct);
+                    }
+                } // function do_getDiskPerformance
+
+                
                 HOST_PREFIX void do_calculateTorque( const blockforest::BlockInfo & blockInfo, real_t & torque ) {
 
                     if(!!(component->componentType() & ComponentType::BLADE)) {
@@ -548,6 +601,15 @@ namespace turbine_core {
                         child.do_getHubOmega(omega);
                     }
                 } // function do_getHubOmega
+
+
+                HOST_PREFIX void do_getLastComponentType( ComponentType type ) {
+                    type = component->componentType();
+                    for( auto & child : children_ ) {
+                        child.do_getLastComponentType( type );
+                    }
+                } // function do_getLastComponentType
+
 
                 HOST_PREFIX void do_getAABBInformation( real_t & towerHeight, Vector3<real_t> & hubPosition, real_t & hubRadius, real_t & bladeLength ) {
 

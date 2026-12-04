@@ -247,6 +247,13 @@ namespace turbine_core {
 
                 }
 
+                HOST_PREFIX void getDiskPerformance(walberla::IBlock * block,
+                                                    std::shared_ptr<walberla::StructuredBlockForest> & storage,
+                                                    real_t & uRotor, real_t & rho, real_t & cp, real_t & ct) {
+                    blockforest::BlockInfo blockInfo{block, storage};
+                    static_cast<T*>(this)->do_getDiskPerformance(blockInfo, uRotor, rho, cp, ct);
+                }
+
                 HOST_PREFIX void calculateTorque(walberla::IBlock * block, std::shared_ptr<walberla::StructuredBlockForest> & storage,
                                                          real_t & torque) {
 
@@ -260,6 +267,10 @@ namespace turbine_core {
                     static_cast<T*>(this)->do_getHubOmega(omega);
                 }
 
+                HOST_PREFIX void getLastComponentType(ComponentType & type) {
+                    static_cast<T*>(this)->do_getLastComponentType(type);
+                }
+                
                 HOST_PREFIX void calculateMeanVelocity(walberla::IBlock * block, std::shared_ptr<walberla::StructuredBlockForest> & storage,
                                                          real_t & totalVelocity, uint_t & nbPoints) {
 

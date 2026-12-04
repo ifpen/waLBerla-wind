@@ -225,6 +225,13 @@ namespace turbine_core {
 
             template< typename T>
             LAUNCH_BOUNDS(1)
+            GLOBAL_PREFIX void getDiskPerformanceOnGPU(T ** base, const blockforest::BlockInfo blockInfo,
+                                                       real_t * uRotor, real_t * rho, real_t * cp, real_t * ct) {
+                (*base)->do_getDiskPerformance(blockInfo, *uRotor, *rho, *cp, *ct);
+            }
+
+            template< typename T>
+            LAUNCH_BOUNDS(1)
             GLOBAL_PREFIX void calculateTorqueOnGPU(T ** base, const blockforest::BlockInfo blockInfo, real_t * torque) {
                 (*base)->do_calculateTorque(blockInfo, *torque);
             }
@@ -233,6 +240,12 @@ namespace turbine_core {
             LAUNCH_BOUNDS(1)
             GLOBAL_PREFIX void getOmegaOnGPU(T ** base, real_t * omega) {
                 (*base)->do_getOmega(*omega);
+            }
+
+            template< typename T>
+            LAUNCH_BOUNDS(1)
+            GLOBAL_PREFIX void getLastComponentTypeOnGPU(T ** base, ComponentType * type ) {
+                (*base)->do_getLastComponentType(*type);
             }
 
             template< typename T>

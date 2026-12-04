@@ -33,7 +33,9 @@ namespace turbine_core {
         class ConfigTurbineCreator : public TurbineCreator<Topology_T> {
 
             using TopologyPtr = std::shared_ptr<Topology_T>;
-            using ADM_T = force_model::ActuatorDiskModel<Interpolator_T, ForceDistributor_T>;
+            using ADM_T = force_model::ActuatorDiskModelBase<Interpolator_T, ForceDistributor_T>;
+            using ADMconst_T = force_model::ActuatorDiskModelConst<Interpolator_T, ForceDistributor_T>;
+            using ADMinterp_T = force_model::ActuatorDiskModelInterp<Interpolator_T, ForceDistributor_T>;
 
         public:
 
@@ -323,12 +325,22 @@ namespace turbine_core {
                 nPointsComponents += 1;
                 nPointsComponentsForSpread += uint_t(std::pow(rotorDiameter, 3));
 
-
-                real_t rotorDrag = config.getParameter<real_t>("rotorDrag");
-                auto forceModel = std::make_shared<ADM_T>(rotorDiameter / real_t(2), rotorDrag);
                 std::shared_ptr<control_model::ControlModel> controlModel = nullptr;
 
-                turbine->initialiseForceAndControlModel("RotorDisk", forceModel, controlModel);
+                const std::string cpctTable = config.getParameter<std::string>("cpctTable", "None");
+                if ( cpctTable == "None" ) {
+                    real_t rotorDrag = config.getParameter<real_t>("rotorDrag");
+                    std::shared_ptr<ADMconst_T> forceModel = std::make_shared<ADMconst_T>(
+                        rotorDiameter / real_t(2), rotorDrag
+                    );
+                    turbine->initialiseForceAndControlModel("RotorDisk", forceModel, controlModel);
+                } else {
+                    std::shared_ptr<ADMinterp_T> forceModel = std::make_shared<ADMinterp_T>(
+                        rotorDiameter / real_t(2), cpctTable
+                    );
+                    turbine->initialiseForceAndControlModel("RotorDisk", forceModel, controlModel);
+                }
+
             }
 
             HOST_PREFIX void addHubGeometry( const TopologyPtr & turbine, const walberla::Config::BlockHandle & config ) const {
@@ -368,7 +380,7 @@ namespace turbine_core {
                 // HUB
                 if (useNacelleEffect) {
                     real_t hubDrag{4.0};
-                    auto forceModel = std::make_shared<ADM_T>(hubRadius, hubDrag);
+                    auto forceModel = std::make_shared<ADMconst_T>(hubRadius, hubDrag);
                     nPointsComponentsForSpread += 8 * uint_t(std::pow(std::ceil(hubRadius), 3));
 
                     if (hubControl == control_model::ControlModel::RAWS_OMEGA) {
