@@ -97,9 +97,6 @@ namespace turbine_core {
                 const uint_t timestep = timeloop_ ? timeloop_->getCurrentTimeStep() : 0;
                 for( uint_t i = 0; i < turbines_.size(); ++i ) {
 
-                    if (!turbines_[i])
-                        continue;
-
                     if(!isControlled_[i])
                         continue;
 
@@ -127,13 +124,14 @@ namespace turbine_core {
                             totalPoints += blockNbPoints;
                         }
 
-                        rotorMeanWind /= real_t(totalPoints);
                     }
 
                     WALBERLA_MPI_SECTION() {
                         walberla::mpi::allReduceInplace(totalPoints, walberla::mpi::SUM);
                         walberla::mpi::allReduceInplace(rotorMeanWind, walberla::mpi::SUM);
                     }
+                    if (totalPoints > 0)
+                        rotorMeanWind /= real_t(totalPoints);
 
                     real_t uxWindVane = 0;
                     real_t uyWindVane = 0;
@@ -158,8 +156,14 @@ namespace turbine_core {
                         walberla::mpi::allReduceInplace(uyWindVane, walberla::mpi::SUM);
                         walberla::mpi::allReduceInplace(uzWindVane, walberla::mpi::SUM);
                     }
-                    Vector3<real_t> rotorWindVaneVelocity(uxWindVane /= real_t(totalPoints),
-                        uyWindVane /= real_t(totalPoints), uzWindVane /= real_t(totalPoints));
+                    Vector3<real_t> rotorWindVaneVelocity{};
+                    if (totalPoints > 0) {
+                        rotorWindVaneVelocity = Vector3<real_t>(
+                            uxWindVane / real_t(totalPoints),
+                            uyWindVane / real_t(totalPoints),
+                            uzWindVane / real_t(totalPoints)
+                        );
+                    }
 
                     real_t rotorTorque{0.}, rotorOmega{0.};
                     if (turbine && needsTorque){
