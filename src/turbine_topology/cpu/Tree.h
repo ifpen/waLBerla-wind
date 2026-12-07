@@ -603,7 +603,7 @@ namespace turbine_core {
                 } // function do_getHubOmega
 
 
-                HOST_PREFIX void do_getLastComponentType( ComponentType type ) {
+                HOST_PREFIX void do_getLastComponentType( ComponentType & type ) {
                     type = component->componentType();
                     for( auto & child : children_ ) {
                         child.do_getLastComponentType( type );

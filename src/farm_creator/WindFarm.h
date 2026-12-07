@@ -279,31 +279,38 @@ namespace turbine_core {
                     real_t diskCp{0};
                     real_t diskCt{0};
 
+                    ComponentType compType{ComponentType::NONE};
+                    bool isActuatorDisk = false;
+
                     if(turbines_[i]) {
+
+                        turbines_[i]->getLastComponentType(compType);
+                        isActuatorDisk = compType == ComponentType::ROTOR_DISK;
+
                         for (auto &block: *forest_) {
                             real_t blockLocalPower{}, blockLocalThrust{};
                             turbines_[i]->calculatePowerAndThrust(&block, forest_, blockLocalPower, blockLocalThrust);
                             power += blockLocalPower;
                             thrust += blockLocalThrust;
 
-                             // considering a disk is represented by a point
+                            // considering a disk is represented by a point
                             // that can exist in a single block
-                            turbines_[i]->getDiskPerformance(
-                                &block, forest_, diskU, diskRho, diskCp, diskCt
-                            );
+                            if (isActuatorDisk) {
+                                turbines_[i]->getDiskPerformance(
+                                    &block, forest_, diskU, diskRho, diskCp, diskCt
+                                );
+                            }
 
                         }
                         turbines_[i]->getOmega(omega);
-                    }
 
-                    ComponentType compType;
-                    turbines_[i]->getLastComponentType(compType);
-                    const bool isActuatorDisk = compType == ComponentType::ROTOR_DISK;
+                    }
 
                     WALBERLA_MPI_SECTION() {
                         walberla::mpi::reduceInplace(power, walberla::mpi::SUM);
                         walberla::mpi::reduceInplace(thrust, walberla::mpi::SUM);
-                        // not sure if this is necessary
+
+                        walberla::mpi::allReduceInplace(isActuatorDisk, walberla::mpi::LOGICAL_OR);
                         walberla::mpi::reduceInplace(diskU, walberla::mpi::SUM);
                         walberla::mpi::reduceInplace(diskRho, walberla::mpi::SUM);
                         walberla::mpi::reduceInplace(diskCp, walberla::mpi::SUM);
