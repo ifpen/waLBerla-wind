@@ -7,19 +7,12 @@ TEST_FOLDER=$( realpath $( dirname "$0" ) )
 TEMPLATE_FOLDER="$TEST_FOLDER/template"
 
 # defaults
-TARGET="CPU"
 RUN_ALL=false
 PLOT=false
+EXEC=""
 
-# Accept tags in any order
 for arg in "$@"; do
     case "$arg" in
-        CPU)
-            TARGET="CPU"
-            ;;
-        GPU)
-            TARGET="GPU"
-            ;;
         --all)
             RUN_ALL=true
             ;;
@@ -27,21 +20,30 @@ for arg in "$@"; do
             PLOT=true
             ;;
         *)
-            echo "Unknown argument: $arg" >&2
-            echo "Usage: $0 [CPU|GPU] [--all] [--plot]" >&2
-            exit 1
+            if [[ -z "$EXEC" ]]; then
+                EXEC="$arg"
+            else
+                echo "Unknown argument: $arg" >&2
+                echo "Usage: $0 <executable> [--all] [--plot]" >&2
+                exit 1
+            fi
             ;;
     esac
 done
 
-if [[ "$TARGET" == "GPU" ]]; then
-    EXEC="TurbineLBM_GPU_CP"
-    N_CORES=1
-else
-    EXEC="TurbineLBM_CPU_CP"
-    N_CORES=6
-fi
 
+EXEC_NAME="$(basename "$EXEC")"
+if [[ "$EXEC_NAME" == *GPU* ]]; then
+    TARGET="GPU"
+    N_CORES=1
+elif [[ "$EXEC_NAME" == *CPU* ]]; then
+    TARGET="CPU"
+    N_CORES=6
+else
+    echo "Error: could not determine CPU/GPU target from executable name:" >&2
+    echo "$EXEC_NAME" >&2
+    exit 1
+fi
 
 if [[ "$RUN_ALL" == true ]]; then
     velocities=(5 10 15 20)
@@ -50,7 +52,7 @@ else
 fi
 
 
-RESULTS_FOLDER="${TEST_FOLDER}/results/${EXEC}"
+RESULTS_FOLDER="${TEST_FOLDER}/results/${EXEC_NAME}"
 # clean previous runs
 rm -rf $RESULTS_FOLDER
 mkdir -p $RESULTS_FOLDER
@@ -66,7 +68,7 @@ for velocity in "${velocities[@]}"; do
     # number of flow-through cycles.
     sed -i "s/velocity_SI[[:space:]]*[0-9.]*;/velocity_SI    $velocity;/" input.prm
 
-    mpirun -np $N_CORES "$EXEC" input.prm
+    mpirun -np $N_CORES "$EXEC" input.prm > out.log
 
     cd $RESULTS_FOLDER
 done
