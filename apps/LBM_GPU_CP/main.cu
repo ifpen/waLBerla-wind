@@ -177,30 +177,30 @@ namespace turbine_core {
 
         //layout - DO NOT CHANGE
         auto layout = codegen::KernelInfo::layout;
+        auto allocator = std::make_shared< walberla::gpu::HostFieldAllocator<real_t> >();
 
         //CPU
         BlockDataID precursorPdfFieldCpuID;
 
-        BlockDataID precursorDensityFieldCpuID = walberla::field::addToStorage<ScalarField_T>(precursorBlocks, "Precursor density field CPU", real_t(1), layout, fieldGhostLayers);
-        BlockDataID precursorVelocityFieldCpuID = walberla::field::addToStorage<VectorField_T>(precursorBlocks, "Precursor velocity field CPU", real_t(0), layout, fieldGhostLayers);
-        BlockDataID precursorForceFieldCpuID    = walberla::field::addToStorage<VectorField_T>(precursorBlocks, "Precursor force field CPU", real_t(0), layout, fieldGhostLayers);
-        BlockDataID precursorDummyNutFieldCpuID = walberla::field::addToStorage<ScalarField_T>(precursorBlocks, "Precursor eddy viscosity field CPU", real_t(0), layout, fieldGhostLayers);
+        BlockDataID precursorDensityFieldCpuID = walberla::field::addToStorage<ScalarField_T>(precursorBlocks, "Precursor density field CPU", real_t(1), layout, fieldGhostLayers, allocator);
+        BlockDataID precursorVelocityFieldCpuID = walberla::field::addToStorage<VectorField_T>(precursorBlocks, "Precursor velocity field CPU", real_t(0), layout, fieldGhostLayers, allocator);
+        BlockDataID precursorForceFieldCpuID    = walberla::field::addToStorage<VectorField_T>(precursorBlocks, "Precursor force field CPU", real_t(0), layout, fieldGhostLayers, allocator);
+        BlockDataID precursorDummyNutFieldCpuID = walberla::field::addToStorage<ScalarField_T>(precursorBlocks, "Precursor eddy viscosity field CPU", real_t(0), layout, fieldGhostLayers, allocator);
         BlockDataID precursorFlagFieldCpuID = walberla::field::addFlagFieldToStorage<FlagField_T>(precursorBlocks, "Precursor flag field", fieldGhostLayers);
-        BlockDataID precursorDummySumOfSquaresFieldCpuID = walberla::field::addToStorage<SecondOrderTensorField_T>(precursorBlocks, "Precursor sum of squares field CPU", real_t(0), layout, fieldGhostLayers);
+        BlockDataID precursorDummySumOfSquaresFieldCpuID = walberla::field::addToStorage<SecondOrderTensorField_T>(precursorBlocks, "Precursor sum of squares field CPU", real_t(0), layout, fieldGhostLayers, allocator);
 
         BlockDataID concurrentPdfFieldCpuID;
-        BlockDataID concurrentMeanVelocityFieldCpuID = walberla::field::addToStorage<VectorField_T>(concurrentBlocks, "Concurrent mean velocity field CPU", real_t(0), layout, fieldGhostLayers);
-        BlockDataID concurrentDensityFieldCpuID = walberla::field::addToStorage<ScalarField_T>(concurrentBlocks, "Concurrent density field CPU", real_t(1), layout, fieldGhostLayers);
-        BlockDataID concurrentVelocityFieldCpuID = walberla::field::addToStorage<VectorField_T>(concurrentBlocks, "Concurrent velocity field CPU", real_t(0), layout, fieldGhostLayers);
-        BlockDataID concurrentForceFieldCpuID    = walberla::field::addToStorage<VectorField_T>(concurrentBlocks, "Concurrent force field CPU", real_t(0), layout, fieldGhostLayers);
-        BlockDataID concurrentNutFieldCpuID = walberla::field::addToStorage<ScalarField_T>(concurrentBlocks, "Concurrent eddy viscosity field CPU", real_t(0), layout, fieldGhostLayers);
+        BlockDataID concurrentMeanVelocityFieldCpuID = walberla::field::addToStorage<VectorField_T>(concurrentBlocks, "Concurrent mean velocity field CPU", real_t(0), layout, fieldGhostLayers, allocator);
+        BlockDataID concurrentDensityFieldCpuID = walberla::field::addToStorage<ScalarField_T>(concurrentBlocks, "Concurrent density field CPU", real_t(1), layout, fieldGhostLayers, allocator);
+        BlockDataID concurrentVelocityFieldCpuID = walberla::field::addToStorage<VectorField_T>(concurrentBlocks, "Concurrent velocity field CPU", real_t(0), layout, fieldGhostLayers, allocator);
+        BlockDataID concurrentForceFieldCpuID    = walberla::field::addToStorage<VectorField_T>(concurrentBlocks, "Concurrent force field CPU", real_t(0), layout, fieldGhostLayers, allocator);
+        BlockDataID concurrentNutFieldCpuID = walberla::field::addToStorage<ScalarField_T>(concurrentBlocks, "Concurrent eddy viscosity field CPU", real_t(0), layout, fieldGhostLayers, allocator);
         BlockDataID concurrentFlagFieldCpuID = walberla::field::addFlagFieldToStorage<FlagField_T>(concurrentBlocks, "Concurrent flag field", fieldGhostLayers);
-        BlockDataID concurrentStrainRateFieldCpuID = walberla::field::addToStorage<SecondOrderTensorField_T>(concurrentBlocks, "strain rate field CPU", real_t(0), layout, fieldGhostLayers);
-        BlockDataID concurrentSumOfSquaresFieldCpuID = walberla::field::addToStorage<SecondOrderTensorField_T>(concurrentBlocks, "sum of squares field CPU", real_t(0), layout, fieldGhostLayers);
+        BlockDataID concurrentStrainRateFieldCpuID = walberla::field::addToStorage<SecondOrderTensorField_T>(concurrentBlocks, "strain rate field CPU", real_t(0), layout, fieldGhostLayers, allocator);
+        BlockDataID concurrentSumOfSquaresFieldCpuID = walberla::field::addToStorage<SecondOrderTensorField_T>(concurrentBlocks, "sum of squares field CPU", real_t(0), layout, fieldGhostLayers, allocator);
 
 
         const StorageSpecification_T storageSpec{};
-        auto allocator = std::make_shared< walberla::gpu::HostFieldAllocator<real_t> >();
 
         // For the snapshot handler, only the precursor cases are delt with.
         // The concurrent restart could be interesting in the future, but not restart system for the wind turbines are available yet,
@@ -220,16 +220,15 @@ namespace turbine_core {
             precursorPdfFieldCpuID = precursorBlocks->loadBlockData(pdfFileName, pdfFieldDataHandling, "pdf field");
 
         } else {
-            const auto pdfAlloc = std::make_shared<walberla::field::AllocateAligned<real_t,256>>();
             const auto empty = walberla::Set<walberla::UID<walberla::uid::suidgenerator::S>>::emptySet();
 
-            precursorForceFieldCpuID = walberla::field::addToStorage<VectorField_T>(precursorBlocks, "precursor force field", real_t(0), layout, fieldGhostLayers);
-            precursorPdfFieldCpuID = walberla::lbm_generated::addPdfFieldToStorage(precursorBlocks, "precursor pdf field", storageSpec, fieldGhostLayers, layout, empty, empty, pdfAlloc);
-            precursorDummySumOfSquaresFieldCpuID = walberla::field::addToStorage<SecondOrderTensorField_T>(precursorBlocks, "precursor sum of squares field", real_t(0), layout, fieldGhostLayers);
+            precursorForceFieldCpuID = walberla::field::addToStorage<VectorField_T>(precursorBlocks, "precursor force field", real_t(0), layout, fieldGhostLayers, allocator);
+            precursorPdfFieldCpuID = walberla::lbm_generated::addPdfFieldToStorage(precursorBlocks, "precursor pdf field", storageSpec, fieldGhostLayers, layout, empty, empty, allocator);
+            precursorDummySumOfSquaresFieldCpuID = walberla::field::addToStorage<SecondOrderTensorField_T>(precursorBlocks, "precursor sum of squares field", real_t(0), layout, fieldGhostLayers, allocator);
 
-            concurrentForceFieldCpuID = walberla::field::addToStorage<VectorField_T>(concurrentBlocks, "concurrent force field", real_t(0), layout, fieldGhostLayers);
-            concurrentPdfFieldCpuID = walberla::lbm_generated::addPdfFieldToStorage(concurrentBlocks, "concurrent pdf field", storageSpec, fieldGhostLayers, layout, empty, empty, pdfAlloc);
-            concurrentSumOfSquaresFieldCpuID = walberla::field::addToStorage<SecondOrderTensorField_T>(concurrentBlocks, "sum of squares field", real_t(0), layout, fieldGhostLayers);
+            concurrentForceFieldCpuID = walberla::field::addToStorage<VectorField_T>(concurrentBlocks, "concurrent force field", real_t(0), layout, fieldGhostLayers, allocator);
+            concurrentPdfFieldCpuID = walberla::lbm_generated::addPdfFieldToStorage(concurrentBlocks, "concurrent pdf field", storageSpec, fieldGhostLayers, layout, empty, empty, allocator);
+            concurrentSumOfSquaresFieldCpuID = walberla::field::addToStorage<SecondOrderTensorField_T>(concurrentBlocks, "sum of squares field", real_t(0), layout, fieldGhostLayers, allocator);
         }
 
         precursorFieldMap[output::Fields::PDF] = precursorPdfFieldCpuID;
@@ -392,7 +391,7 @@ namespace turbine_core {
               ++concurrentBlock) {
 
              auto concurrentFlagFieldCpu = concurrentBlock->getData< FlagField_T >(concurrentFlagFieldCpuID);
-             auto concurrentPdfFieldCpu = concurrentBlock->getData< PdfField_T >(concurrentPdfFieldCpuID);
+             auto concurrentPdfFieldGpu = concurrentBlock->getData< walberla::gpu::GPUField<real_t> >(concurrentPdfFieldGpuID);
 
              for (auto concurrentCellIt = concurrentFlagFieldCpu->beginWithGhostLayer(); concurrentCellIt != concurrentFlagFieldCpu->end(); ++concurrentCellIt)
              {
@@ -401,13 +400,13 @@ namespace turbine_core {
                                                              concurrentFlagFieldCpu->getFlag(UniformInflowFlagUID))) // ExchangeBoundaryFlagUID
                  {
                      auto inflowID =
-                           (localConcurrentCell.x()) * concurrentPdfFieldCpu->xStride()
-                         + (localConcurrentCell.y()) * concurrentPdfFieldCpu->yStride()
-                         + (localConcurrentCell.z()) * concurrentPdfFieldCpu->zStride();
+                           (localConcurrentCell.x()) * concurrentPdfFieldGpu->xStride()
+                         + (localConcurrentCell.y()) * concurrentPdfFieldGpu->yStride()
+                         + (localConcurrentCell.z()) * concurrentPdfFieldGpu->zStride();
                      auto offset =
-                       concurrentPdfFieldCpu->xOff()*concurrentPdfFieldCpu->xStride()
-                     + concurrentPdfFieldCpu->yOff()*concurrentPdfFieldCpu->yStride()
-                     + concurrentPdfFieldCpu->zOff()*concurrentPdfFieldCpu->zStride();
+                       concurrentPdfFieldGpu->xOff()*concurrentPdfFieldGpu->xStride()
+                     + concurrentPdfFieldGpu->yOff()*concurrentPdfFieldGpu->yStride()
+                     + concurrentPdfFieldGpu->zOff()*concurrentPdfFieldGpu->zStride();
 
                      inflowCellsIndices[&concurrentBlock->getId()].emplace_back(inflowID+offset);
                  }
