@@ -104,6 +104,15 @@ jobs:
 
           ctest --output-on-failure -L "walberlawind::nonRegressionTests"
 
+      - name: Upload short-test results
+        if: github.event_name != 'schedule' && github.event.inputs.run_long_tests != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: short-test-results-${{ github.run_id }}
+          path: test/
+          if-no-files-found: warn
+          retention-days: 1
+
       - name: Test (long)
         if: github.event_name == 'schedule' || github.event.inputs.run_long_tests == 'true'
         run: |
