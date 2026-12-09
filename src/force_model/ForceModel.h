@@ -65,6 +65,12 @@ namespace turbine_core {
                 printf("Base class ForceModel is not implemented.\n");
                 return 0;
             }
+            
+            HOST_DEVICE_PREFIX virtual bool getDiskCoefficients(
+                    const real_t rotorVelocity, real_t & cp, real_t & ct) const {
+                return false;
+            }
+
 
         private:
 

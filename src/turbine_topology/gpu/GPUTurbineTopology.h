@@ -907,6 +907,35 @@ namespace turbine_core {
 
                 }
 
+                 HOST_PREFIX void getDiskPerformance(walberla::IBlock *block,
+                                                    std::shared_ptr<walberla::StructuredBlockForest> &storage,
+                                                    real_t &h_uRotor, real_t &h_rho, real_t &h_cp, real_t &h_ct) const
+                {
+
+                    real_t *d_uRrotor, *d_rho, *d_cp, *d_ct;
+                    gpuMalloc((void **)&d_uRrotor, sizeof(real_t));
+                    gpuMalloc((void **)&d_rho, sizeof(real_t));
+                    gpuMalloc((void **)&d_cp, sizeof(real_t));
+                    gpuMalloc((void **)&d_ct, sizeof(real_t));
+                    TURBINE_GPU_CHECK()
+
+                    blockforest::BlockInfo blockInfo{block, storage};
+                    getDiskPerformanceOnGPU<<<1, 1>>>(d_this, blockInfo, d_uRrotor, d_rho, d_cp, d_ct);
+                    TURBINE_GPU_CHECK()
+
+                    gpuMemcpy(&h_uRotor, d_uRrotor, sizeof(real_t), gpuMemcpyDeviceToHost);
+                    gpuMemcpy(&h_rho, d_rho, sizeof(real_t), gpuMemcpyDeviceToHost);
+                    gpuMemcpy(&h_cp, d_cp, sizeof(real_t), gpuMemcpyDeviceToHost);
+                    gpuMemcpy(&h_ct, d_ct, sizeof(real_t), gpuMemcpyDeviceToHost);
+                    TURBINE_GPU_CHECK()
+
+                    gpuFree(d_uRrotor);
+                    gpuFree(d_rho);
+                    gpuFree(d_cp);
+                    gpuFree(d_ct);
+                    TURBINE_GPU_CHECK()
+                }
+
                 HOST_PREFIX void calculateTorque(walberla::IBlock * block, std::shared_ptr<walberla::StructuredBlockForest> & storage,
                                                          real_t & h_torque) const {
 
@@ -943,6 +972,23 @@ namespace turbine_core {
                     TURBINE_GPU_CHECK()
 
                     gpuFree(d_omega);
+                    TURBINE_GPU_CHECK()
+                }
+
+                HOST_PREFIX void getLastComponentType(ComponentType &h_type) const
+                {
+                    ComponentType *d_type;
+
+                    gpuMalloc((void **)&d_type, sizeof(ComponentType));
+                    TURBINE_GPU_CHECK()
+
+                    getLastComponentTypeOnGPU<<<1, 1>>>(d_this, d_type);
+                    TURBINE_GPU_CHECK()
+
+                    gpuMemcpy(&h_type, d_type, sizeof(ComponentType), gpuMemcpyDeviceToHost);
+                    TURBINE_GPU_CHECK()
+
+                    gpuFree(d_type);
                     TURBINE_GPU_CHECK()
                 }
 
