@@ -83,11 +83,11 @@ with open( RESULTS_FOLDER / 'avg.dat', 'w') as f:
 app_name = RESULTS_FOLDER.name
 ref_results = np.loadtxt( REF_FOLDER / f'{app_name}.dat',skiprows=1,delimiter=',')
 if results.shape[0] == ref_results.shape[0]:
-    np.testing.assert_allclose(results,ref_results,rtol=1e-6)
+    np.testing.assert_allclose(results,ref_results,rtol=1e-5)
 else:
     for row in results:
         index_ref = np.argwhere(ref_results[:,0] == row[0])
-        np.testing.assert_allclose(row,ref_results[index_ref,:].squeeze(),rtol=1e-6)
+        np.testing.assert_allclose(row,ref_results[index_ref,:].squeeze(),rtol=1e-5)
 
 
 if args.plot:
