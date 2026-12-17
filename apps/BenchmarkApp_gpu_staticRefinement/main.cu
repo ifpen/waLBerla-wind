@@ -64,8 +64,13 @@ namespace turbine_core {
         walberla::gpu::selectDeviceBasedOnMpiRank();
 
         size_t heapSize;
+#if defined(WALBERLA_BUILD_WITH_HIP)
+        hipDeviceGetLimit(&heapSize, hipLimitMallocHeapSize);
+        hipDeviceSetLimit(hipLimitMallocHeapSize, heapSize * 20);
+#else
         cudaDeviceGetLimit(&heapSize, cudaLimitMallocHeapSize);
         cudaDeviceSetLimit(cudaLimitMallocHeapSize, heapSize * 20);
+#endif
 
         walberla::logging::Logging::instance()->setLogLevel(walberla::logging::Logging::INFO);
 
