@@ -423,6 +423,8 @@ def generate_output_before_functions(target: Target, vtk_output: bool, field_map
             if Fields.SUM_OF_CUBES in field_map:
                 result.append(indent + device_to_host_field_copy(Fields.SUM_OF_CUBES))
 
+            if Fields.OMEGA in field_map:
+                result.append(indent + device_to_host_field_copy(Fields.OMEGA))
             if Fields.EDDY_VISCOSITY in field_map:
                 result.append(indent + device_to_host_field_copy(Fields.EDDY_VISCOSITY))
             if Fields.STRAIN_RATE in field_map:
@@ -440,7 +442,11 @@ def generate_output_before_functions(target: Target, vtk_output: bool, field_map
     return "\n".join(result)
 
 
-def generate_stability_checker():
+def generate_stability_checker(target: Target = Target.CPU):
+    if target == Target.GPU:
+        return (f"turbine_core::gpu::makeDensityStabilityChecker< {get_field_type(Fields.DENSITY)}, GPUField_T<real_t>, {get_field_type(Fields.FLAG)} >"
+                f"(globalConfig, blocks, {get_field_variable(Fields.DENSITY, Target.CPU)}, {get_field_variable(Fields.DENSITY, Target.GPU)}, "
+                f"{get_field_variable(Fields.FLAG)}, FluidFlagUID, \"\")")
     return (f"walberla::makeSharedFunctor( walberla::field::makeStabilityChecker< {get_field_type(Fields.PDF)}, "
             f"{get_field_type(Fields.FLAG)} >(globalConfig, blocks, {get_field_variable(Fields.PDF, Target.CPU)}, {get_field_variable(Fields.FLAG)}, FluidFlagUID ))")
 

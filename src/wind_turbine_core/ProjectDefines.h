@@ -18,6 +18,8 @@
         #include <hip/hip_runtime.h>
     #endif
 
+#include "gpu/ErrorChecking.h"
+
 #define HOST_DEVICE_PREFIX __host__ __device__
 #define HOST_PREFIX __host__
 #define DEVICE_PREFIX __device__
@@ -35,6 +37,8 @@
 #define ALIGN(n) __align__(n)
 #endif
 
+#define TURBINE_GPU_CHECK_LAUNCH() { WALBERLA_GPU_CHECK(gpuPeekAtLastError()) }
+
 #ifndef NDEBUG
 #define TURBINE_GPU_CHECK() { WALBERLA_GPU_CHECK(gpuPeekAtLastError()); WALBERLA_GPU_CHECK(gpuDeviceSynchronize()) }
 
@@ -48,7 +52,7 @@ inline void gpuAssert(gpuError_t code, const char *file, int line, bool abort=tr
     }
 }
 #else
-#define TURBINE_GPU_CHECK()
+#define TURBINE_GPU_CHECK() TURBINE_GPU_CHECK_LAUNCH()
 #define gpuErrchk(ans)
 #endif
 

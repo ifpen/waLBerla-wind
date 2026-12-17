@@ -414,6 +414,7 @@ namespace turbine_core {
             walberla::gpu::fieldCpy<VectorField_T, GPUField_T<real_t>>( blocks, meanVelocityFieldCpuID, meanVelocityFieldGpuID );
             walberla::gpu::fieldCpy<SecondOrderTensorField_T, GPUField_T<real_t>>( blocks, sumOfSquaresFieldCpuID, sumOfSquaresFieldGpuID );
             walberla::gpu::fieldCpy<ThirdOrderTensorField_T, GPUField_T<real_t>>( blocks, sumOfCubesFieldCpuID, sumOfCubesFieldGpuID );
+            walberla::gpu::fieldCpy<ScalarField_T, GPUField_T<real_t>>( blocks, omegaFieldCpuID, omegaFieldGpuID );
             walberla::gpu::fieldCpy<ScalarField_T, GPUField_T<real_t>>( blocks, eddyViscosityFieldCpuID, eddyViscosityFieldGpuID );
             walberla::gpu::fieldCpy<SecondOrderTensorField_T, GPUField_T<real_t>>( blocks, strainRateFieldCpuID, strainRateFieldGpuID );
             walberla::gpu::fieldCpy<ScalarField_T, GPUField_T<real_t>>( blocks, meanEddyViscosityFieldCpuID, meanEddyViscosityFieldGpuID );
@@ -529,7 +530,7 @@ namespace turbine_core {
         }, "Welford Strain Rate Sweep" );
 
         // LBM stability check
-        timeloop.addFuncAfterTimeStep( walberla::makeSharedFunctor( walberla::field::makeStabilityChecker< PdfField_T, FlagField_T >(globalConfig, blocks, pdfFieldCpuID, flagFieldID, FluidFlagUID )), "LBM stability check" );
+        timeloop.addFuncAfterTimeStep( turbine_core::gpu::makeDensityStabilityChecker< ScalarField_T, GPUField_T<real_t>, FlagField_T >(globalConfig, blocks, densityFieldCpuID, densityFieldGpuID, flagFieldID, FluidFlagUID, ""), "LBM stability check" );
 
         // log remaining time
         timeloop.addFuncAfterTimeStep( walberla::timing::RemainingTimeLogger( timeloop.getNrOfTimeSteps(), remainingTimeLoggerFrequency ), "Remaining time logger" );

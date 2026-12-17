@@ -299,13 +299,14 @@ namespace turbine_core {
                 real_t *d_aoa;
                 Vector2<real_t> *d_polar;
 
-                gpuMalloc(&d_aoa, nPoints*sizeof(real_t*));
-                gpuMalloc(&d_polar, nPoints*sizeof(Vector2<real_t>*));
+                gpuMalloc(&d_aoa, nPoints*sizeof(real_t));
+                gpuMalloc(&d_polar, nPoints*sizeof(Vector2<real_t>));
 
                 gpuMemcpy(d_aoa, interpolatorCpu->x(), nPoints*sizeof(real_t), gpuMemcpyHostToDevice);
                 gpuMemcpy(d_polar, interpolatorCpu->y(), nPoints*sizeof(Vector2<real_t>), gpuMemcpyHostToDevice);
 
                 newAirfoilPolarOnGpu<<<1,1>>>(d_airfoilPolar, nPoints, d_aoa, d_polar);
+                TURBINE_GPU_CHECK_LAUNCH()
 
                 gpuFree(d_aoa);
                 gpuFree(d_polar);
@@ -314,6 +315,7 @@ namespace turbine_core {
 
             HOST_PREFIX void deleteAirfoilPolars( aerodynamics::AirfoilPolar * d_airfoilPolar ) {
                 deleteAirfoilPolarOnGpu<<<1,1>>>(d_airfoilPolar);
+                TURBINE_GPU_CHECK_LAUNCH()
             }
 
 #else
