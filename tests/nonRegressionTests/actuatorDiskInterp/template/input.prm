@@ -1,0 +1,131 @@
+DomainSetup
+{
+    domainSize                <90,40,25>;
+
+    loadSnapshot              0;
+    storeSnapshot             0;
+    snapshotFrequency         250;
+    snapshotBaseFolder        snapshot;
+    snapshotConfigFile        TurbineSnapshot.config;
+    snapshotBlockforestFile   TurbineSnapshot.forest;
+    snapshotPdfFile           TurbineSnapshot.pdf;
+}
+
+Parameters
+{
+    timesteps             9298; // 3874 = 2 full flow-through cycles for rated
+    concurrentStart       4649; // 1937 = 0.5 flow-through cycle for rated
+
+    length_SI             126.0;
+    length_LU             5.0;
+
+    initialVelocity       < 0.05, 0, 0 >;
+
+    // rated wind speed = 11.4 m/s
+    velocity_SI           11.4;
+    velocity_LU           0.05;
+
+    viscosity_SI          1.82e-05;
+    density_SI            1.225;
+
+    roughnessLengthRatio  6.667e-5;
+    referenceHeight_LU    12;
+
+    driverType            pressureGradient;
+    velocityFilterWidth   0.0001;
+}
+
+Initialisation {
+    // should be asmuth for a proper CP simulation
+    type             uniform;
+    initialVelocity  <0.05, 0, 0>;
+}
+
+PrecursorBoundaries
+{ 
+    setup                   Open;
+    inflowType              ShiftedPeriodic;
+    outflowType             ShiftedPeriodic;
+    periodicShift           21;
+    wallType                WFB;
+}
+
+ConcurrentBoundaries
+{
+    setup                   Open;
+    wallType                WFB;
+    inflowType              UniformInflow;
+    outflowType             Outflow;
+    inflowVelocity          <0.05, 0, 0>;
+    outflowPressure         1.0;
+}
+
+WindFarm{
+
+    outputFolder  TurbineOutput;
+    startingTimeStepForces 40;
+    frequencyOutputForces 1;
+
+    Turbine1
+    {
+        basePoint          <40, 20, 0>;
+        diameter_LU        5.0;
+
+        towerDescription   nrel_5mw.tower;
+        nPointsTower       5;
+        towerEffect        0;
+        nacelleEffect      0;
+        nacelleYaw         0.0;
+
+        // mandatory, else there is a fatal error at the end
+        bladeDescription   zeroBlade.blade;
+        nPointsBlades      6;
+        nBlades            3.0;
+        bladePitch         0.0;
+        bladePrecone    0.0;
+
+        // rated = 12.1 RPM (mandatory, even if using actuator disk)
+        hubRotationalVelocity       <0,0,1.26710903694788>;
+        hubRadius_SI    1.5;
+        hubDeport_SI    10.0;
+        hubTilt         0.0;
+        
+        tipLoss         1;
+
+        bladeController None;
+        hubController   None;
+        towerController None;
+
+        aeroModel        rotorDisk; // rotorDisk, actuatorLine
+        cpctTable        nrel_5mw.cpct;
+    }
+}
+
+StabilityChecker
+{
+    checkFrequency 500;
+    streamOutput   false;
+    vtkOutput      true;
+}
+
+
+PrecursorOutput{
+}
+
+ConcurrentOutput
+{
+    welfordInterval 4649;
+    LineOutput {
+        Line {
+            start   <  10, -20, 5>;
+            end     <  10,  20, 5>;
+            resolution 40;
+        }
+        Fields {
+            meanVelocity;
+        }
+        outputFrequency     4649;
+        startingTimeStep    1;
+    }
+
+}

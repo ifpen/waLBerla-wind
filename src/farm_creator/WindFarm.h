@@ -12,6 +12,8 @@
 
 #include "domain/TurbineDomain.h"
 
+#include "component/ComponentType.h"
+#include "force_model/ForceModel.h"
 #include "force_model/TipLossModel.h"
 #include "wind_turbine_core/ProjectDefines.h"
 
@@ -95,9 +97,6 @@ namespace turbine_core {
                 const uint_t timestep = timeloop_ ? timeloop_->getCurrentTimeStep() : 0;
                 for( uint_t i = 0; i < turbines_.size(); ++i ) {
 
-                    if (!turbines_[i])
-                        continue;
-
                     if(!isControlled_[i])
                         continue;
 
@@ -125,13 +124,14 @@ namespace turbine_core {
                             totalPoints += blockNbPoints;
                         }
 
-                        rotorMeanWind /= real_t(totalPoints);
                     }
 
                     WALBERLA_MPI_SECTION() {
                         walberla::mpi::allReduceInplace(totalPoints, walberla::mpi::SUM);
                         walberla::mpi::allReduceInplace(rotorMeanWind, walberla::mpi::SUM);
                     }
+                    if (totalPoints > 0)
+                        rotorMeanWind /= real_t(totalPoints);
 
                     real_t uxWindVane = 0;
                     real_t uyWindVane = 0;
@@ -156,8 +156,14 @@ namespace turbine_core {
                         walberla::mpi::allReduceInplace(uyWindVane, walberla::mpi::SUM);
                         walberla::mpi::allReduceInplace(uzWindVane, walberla::mpi::SUM);
                     }
-                    Vector3<real_t> rotorWindVaneVelocity(uxWindVane /= real_t(totalPoints),
-                        uyWindVane /= real_t(totalPoints), uzWindVane /= real_t(totalPoints));
+                    Vector3<real_t> rotorWindVaneVelocity{};
+                    if (totalPoints > 0) {
+                        rotorWindVaneVelocity = Vector3<real_t>(
+                            uxWindVane / real_t(totalPoints),
+                            uyWindVane / real_t(totalPoints),
+                            uzWindVane / real_t(totalPoints)
+                        );
+                    }
 
                     real_t rotorTorque{0.}, rotorOmega{0.};
                     if (turbine && needsTorque){
@@ -271,31 +277,76 @@ namespace turbine_core {
                     real_t power{0};
                     real_t thrust{0};
                     real_t omega{0};
+
+                    real_t diskU{0};
+                    real_t diskRho{0};
+                    real_t diskCp{0};
+                    real_t diskCt{0};
+
+                    ComponentType compType{ComponentType::NONE};
+                    bool isActuatorDisk = false;
+
                     if(turbines_[i]) {
+
+                        turbines_[i]->getLastComponentType(compType);
+                        isActuatorDisk = compType == ComponentType::ROTOR_DISK;
+
                         for (auto &block: *forest_) {
                             real_t blockLocalPower{}, blockLocalThrust{};
                             turbines_[i]->calculatePowerAndThrust(&block, forest_, blockLocalPower, blockLocalThrust);
                             power += blockLocalPower;
                             thrust += blockLocalThrust;
+
+                            // considering a disk is represented by a point
+                            // that can exist in a single block
+                            if (isActuatorDisk) {
+                                turbines_[i]->getDiskPerformance(
+                                    &block, forest_, diskU, diskRho, diskCp, diskCt
+                                );
+                            }
+
                         }
                         turbines_[i]->getOmega(omega);
+
                     }
 
                     WALBERLA_MPI_SECTION() {
                         walberla::mpi::reduceInplace(power, walberla::mpi::SUM);
                         walberla::mpi::reduceInplace(thrust, walberla::mpi::SUM);
+
+                        walberla::mpi::allReduceInplace(isActuatorDisk, walberla::mpi::LOGICAL_OR);
+                        walberla::mpi::reduceInplace(diskU, walberla::mpi::SUM);
+                        walberla::mpi::reduceInplace(diskRho, walberla::mpi::SUM);
+                        walberla::mpi::reduceInplace(diskCp, walberla::mpi::SUM);
+                        walberla::mpi::reduceInplace(diskCt, walberla::mpi::SUM);
                     }
 
                     WALBERLA_ROOT_SECTION() {
-                        const std::string filename{"Turbine_Performances.txt"};
-                        auto filepath = baseFolder / filename;
-                        std::ofstream os(filepath.string(), std::ios::app);
-                        if (os.is_open()) {
-                            os << timestep << "\t" << real_t(timestep)*conversion::ConversionFactors::C_t() << "\t";
-                            os << -omega / Conversion::C_t() << "\t";
-                            os << power << "\t" << thrust;
-                            os << "\n";
-                            os.close();
+                       if (!isActuatorDisk) {
+                            const std::string filename{"Turbine_Performances.txt"};
+                            auto filepath = baseFolder / filename;
+                            std::ofstream os(filepath.string(), std::ios::app);
+                            if (os.is_open()) {
+                                os << timestep << "\t" << real_t(timestep)*conversion::ConversionFactors::C_t() << "\t";
+                                os << -omega / Conversion::C_t() << "\t";
+                                os << power << "\t" << thrust;
+                                os << "\n";
+                                os.close();
+                            }
+                        } else {
+                            const real_t diskU_SI = diskU * Conversion::C_l() / Conversion::C_t();
+                            const real_t diskRho_SI = diskRho * Conversion::C_m() / pow(Conversion::C_l(),3);
+                            const auto filepath = baseFolder / "Disk_Turbine_Performances.txt";
+                            std::ofstream os(filepath.string(), std::ios::app);
+                            if (os.is_open()) {
+                                os << timestep << "\t";
+                                os << real_t(timestep) * conversion::ConversionFactors::C_t() << "\t";
+                                os << diskU_SI << "\t";
+                                os << diskRho_SI << "\t";
+                                os << diskCp << "\t";
+                                os << diskCt << "\n";
+                                os.close();
+                            }
                         }
                     }
                 }
@@ -367,7 +418,7 @@ namespace turbine_core {
 
         };
 
-    }
+    };
 
     using farm::WindFarm;
 

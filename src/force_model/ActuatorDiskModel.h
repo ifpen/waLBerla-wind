@@ -8,6 +8,8 @@
 #include <core/math/all.h>
 
 #include "wind_turbine_core/ProjectDefines.h"
+#include "data_interpolator/DataInterpolator.h"
+#include "conversion/Conversion.h"
 
 #include "force_model/ForceModel.h"
 
@@ -16,37 +18,17 @@ namespace turbine_core {
     namespace force_model {
 
         template< typename Interpolator_T, typename ForceDistributor_T >
-        class ActuatorDiskModel final: public ForceModel {
+        class ActuatorDiskModelBase : public ForceModel {
 
         public:
 
-            HOST_DEVICE_PREFIX explicit ActuatorDiskModel( const real_t radius, const real_t drag )
-                    : radius_{fmax(radius, real_t(1))}, drag_{drag}
-            {
-                point_ = new ActuatorData;
-            }
+            HOST_DEVICE_PREFIX ActuatorDiskModelBase() = default;
 
-            HOST_DEVICE_PREFIX ActuatorDiskModel(const ActuatorDiskModel & model)
-                    : radius_(model.radius_), drag_(model.drag_)
-            {
-                if(model.point_)
-                    point_ = new ActuatorData(*model.point_);
-            }
+            HOST_DEVICE_PREFIX ActuatorDiskModelBase( ActuatorDiskModelBase && model ) = delete;
 
-            HOST_DEVICE_PREFIX ActuatorDiskModel( ActuatorDiskModel && model ) = delete;
+            HOST_DEVICE_PREFIX ActuatorDiskModelBase & operator=( ActuatorDiskModelBase && model ) = delete;
 
-            HOST_DEVICE_PREFIX ActuatorDiskModel & operator=(const ActuatorDiskModel & model) {
-                if(this != &model) {
-                    radius_ = model.radius_;
-                    drag_ = model.drag_;
-                    point_ = new ActuatorData(*model.point_);
-                }
-                return *this;
-            }
-
-            HOST_DEVICE_PREFIX ActuatorDiskModel & operator=( ActuatorDiskModel && model ) = delete;
-
-            HOST_DEVICE_PREFIX ~ActuatorDiskModel() override {
+            HOST_DEVICE_PREFIX ~ActuatorDiskModelBase() override {
                 delete point_;
             }
 
@@ -60,15 +42,7 @@ namespace turbine_core {
 
         private:
 
-            HOST_DEVICE_PREFIX ActuatorDiskModel * do_clone() const override {
-                return new ActuatorDiskModel(*this);
-            }
-
-            HOST_DEVICE_PREFIX void do_print() const override {
-
-                printf("ActuatorDiskModel radius and drag = %f %f\n", radius_, drag_);
-
-            }
+            HOST_DEVICE_PREFIX ActuatorDiskModelBase * do_clone() const = 0;
 
             HOST_DEVICE_PREFIX void do_evaluateDensityAndVelocity( const blockforest::BlockInfo & blockInfo,
                                                                    const projectors::Projectors & projectors,
@@ -108,15 +82,7 @@ namespace turbine_core {
             }
 
             HOST_DEVICE_PREFIX void do_calculateForces( const Point3<real_t> * physicalPoints,
-                                                        const Point3<real_t> * ) override {
-
-                Vector3<real_t> windVelocityLocal = physicalPoints[0].orientation.getInverse().rotate(point_->windVelocityGlobal);
-                real_t velocityMagnitude = fabs(windVelocityLocal[2]);
-                auto fz = real_t(drag_ * real_t(0.5) * point_->density * pow(velocityMagnitude, 2.0));
-
-                Vector3<real_t> forcesLocal{0, 0, fz};
-                point_->forcesGlobal = physicalPoints[0].orientation.rotate(forcesLocal);
-            }
+                                                        const Point3<real_t> * ) = 0;
 
             HOST_DEVICE_PREFIX void do_spreadForces( const blockforest::BlockInfo & blockInfo,
                                                      const projectors::Projectors & projectors,
@@ -157,7 +123,9 @@ namespace turbine_core {
 
                 //FIXME the explicit coordinate exchange (x-z) accounts for the difference in local coordinate system, i.e.,
                 // the global x-axis is the disk-local z-axis; can this be automised so that it works for any disks ?
-                const int xMin{int(floor(min[2]))}, xMax{int(ceil(max[2]))}, yMin{int(floor(min[1]))}, yMax{int(ceil(max[1]))}, zMin{int(floor(min[0]))}, zMax{int(ceil(max[0]))};
+                const int xMin{int(floor(min[2]))}, xMax{int(ceil(max[2]))};
+                const int yMin{int(floor(min[1]))}, yMax{int(ceil(max[1]))};
+                const int zMin{int(floor(min[0]))}, zMax{int(ceil(max[0]))};
 
                 int dimX = xMax - xMin;
                 int dimY = yMax - yMin;
@@ -199,8 +167,233 @@ namespace turbine_core {
         public:
 
             real_t radius_{};
-            real_t drag_{0};
             ActuatorData * point_{nullptr};
+        };
+
+        template< typename Interpolator_T, typename ForceDistributor_T >
+        class ActuatorDiskModelConst final: public ActuatorDiskModelBase<Interpolator_T, ForceDistributor_T> {
+
+        public:
+
+            using Base = ActuatorDiskModelBase<Interpolator_T, ForceDistributor_T>;
+
+            HOST_DEVICE_PREFIX explicit ActuatorDiskModelConst(const real_t radius, const real_t drag)
+                : Base(), drag_{drag}
+            {
+                this->radius_ = fmax(radius, real_t(1));
+                this->point_ = new ActuatorData;
+            }
+
+            HOST_DEVICE_PREFIX ActuatorDiskModelConst(const ActuatorDiskModelConst & model)
+                : Base(), drag_(model.drag_)
+            {
+                this->radius_ = model.radius_;
+                if(model.point_)
+                    this->point_ = new ActuatorData(*model.point_);
+            }
+
+            HOST_DEVICE_PREFIX ActuatorDiskModelConst & operator=(const ActuatorDiskModelConst & model) {
+                if(this != &model) {
+                    this->radius_ = model.radius_;
+                    this->drag_ = model.drag_;
+                    this->point_ = new ActuatorData(*model.point_);
+                }
+                return *this;
+            }
+
+        private:
+
+            HOST_DEVICE_PREFIX Base* do_clone() const override  {
+                return new ActuatorDiskModelConst(*this);
+            }
+
+            HOST_DEVICE_PREFIX void do_print() const override {
+                printf("ActuatorDiskModel radius and drag = %f %f\n", this->radius_, this->drag_);
+            }
+
+            HOST_DEVICE_PREFIX void do_calculateForces( const Point3<real_t> * physicalPoints,
+                                                        const Point3<real_t> * ) override {
+
+                Vector3<real_t> windVelocityLocal = physicalPoints[0].orientation.getInverse().rotate(
+                    this->point_->windVelocityGlobal
+                );
+                real_t velocityMagnitude = fabs(windVelocityLocal[2]);
+
+                auto fz = real_t(this->drag_ * real_t(0.5) * this->point_->density * pow(velocityMagnitude, 2.0));
+
+                Vector3<real_t> forcesLocal{0, 0, fz};
+                this->point_->forcesGlobal = physicalPoints[0].orientation.rotate(forcesLocal);
+            }
+
+            HOST_DEVICE_PREFIX bool getDiskCoefficients(
+                    const real_t rotorVelocity, real_t & cp, real_t & ct) const override {
+                cp = real_t(0.0);
+                ct = drag_;
+                return true;
+            }
+
+        public:
+
+            real_t drag_{0};
+
+        };
+
+        template< typename Interpolator_T, typename ForceDistributor_T >
+        class ActuatorDiskModelInterp final: public ActuatorDiskModelBase<Interpolator_T, ForceDistributor_T>  {
+
+        public:
+
+            using Base = ActuatorDiskModelBase<Interpolator_T, ForceDistributor_T>;
+
+            HOST_PREFIX explicit ActuatorDiskModelInterp(
+                const real_t radius, const std::string &filename)
+                : Base()
+            {
+                this->radius_ = fmax(radius, real_t(1));
+                this->point_ = new ActuatorData;
+
+                std::ifstream file(filename);
+                std::string line;
+
+                std::vector<real_t> velocities;
+                std::vector<Vector2<real_t>> coeffs_rotor;
+
+                if (!file.is_open())
+                {
+                    WALBERLA_ABORT("Error opening file " << filename << ", please check file existence.");
+                }
+                else
+                {
+                    std::getline(file, line); // skip header
+                    std::getline(file, line); // skip separation line
+
+                    std::getline(file, line); // Read nPoints_
+                    std::stringstream inHeader(line);
+                    inHeader >> nPoints_;
+
+                    std::getline(file, line); // skip separation line
+
+                    while (std::getline(file, line))
+                    {
+
+                        bool is_empty = true;
+                        for (char ch : line)
+                        {
+                            is_empty = is_empty && isspace(ch);
+                        }
+                        if (is_empty)
+                            continue;
+
+                        std::stringstream in(line);
+                        real_t Uwind, cp, ct;
+                        in >> Uwind >> cp >> ct;
+
+                        // calculate corresponding induction factor (from Madsen et al. 2020)
+                        // can account for high induction (turbulent wake state) and is
+                        // almost identical to classical formulation from momentum
+                        // equilibrium: 0.5*(1 - sqrt(1 - ct))
+                        const real_t induction = \
+                            static_cast<real_t>(0.2460)*ct \
+                            + static_cast<real_t>(0.0586)*pow(ct,2) \
+                            + static_cast<real_t>(0.0883)*pow(ct,3);
+
+                        const real_t U_rotor_SI = Uwind*(static_cast<real_t>(1.0) - induction);
+                        // convert to lattice velocity to avoid need to convert at
+                        // do_calculateForces
+                        const real_t U_rotor_LU = U_rotor_SI*Conversion::C_t()/Conversion::C_l();
+                        velocities.push_back(U_rotor_LU);
+
+                        // coeffs based on the rotor velocity and not the inflow velocity
+                        const real_t over_ind = static_cast<real_t>(1.0) / (static_cast<real_t>(1.0) - induction);
+                        
+                        const real_t cp_rotor = cp * pow(over_ind, 3);
+                        const real_t ct_rotor = ct * pow(over_ind, 2);
+                        
+                        coeffs_rotor.emplace_back(cp_rotor, ct_rotor);
+                    }
+
+                    file.close();
+                }
+
+                this->cpct_interpolator_.setPoints(velocities.size(), velocities.data(), coeffs_rotor.data());
+            }
+
+            HOST_DEVICE_PREFIX explicit ActuatorDiskModelInterp(const ActuatorDiskModelInterp & model)
+                : Base(), nPoints_(model.nPoints_), cpct_interpolator_(model.cpct_interpolator_)
+            {
+                this->radius_ = model.radius_;
+                if(model.point_)
+                    this->point_ = new ActuatorData(*model.point_);
+            }
+
+            // constructor for GPU
+            HOST_DEVICE_PREFIX ActuatorDiskModelInterp(
+                const real_t radius,
+                const uint_t nPoints,
+                real_t * velocities,
+                Vector2<real_t> * cpcts
+            )
+                : Base(), nPoints_(nPoints)
+            {
+                this->radius_ = fmax(radius, real_t(1));
+                this->point_ = new ActuatorData;
+                cpct_interpolator_.setPoints(nPoints, velocities, cpcts);
+            }
+
+            HOST_DEVICE_PREFIX ActuatorDiskModelInterp & operator=(const ActuatorDiskModelInterp & model) {
+                if(this != &model) {
+                    this->radius_ = model.radius_;
+                    this->cpct_interpolator_ = model.cpct_interpolator_;
+                    this->point_ = new ActuatorData(*model.point_);
+                }
+                return *this;
+            }
+
+            HOST_DEVICE_PREFIX data_interpolation::DataInterpolator<real_t, Vector2<real_t>, false> * cpct_interpolator() {
+                return &cpct_interpolator_;
+            }
+
+            HOST_DEVICE_PREFIX bool getDiskCoefficients(
+                    const real_t rotorVelocity, real_t & cp, real_t & ct) const override {
+                const Vector2<real_t> cpct = cpct_interpolator_(rotorVelocity);
+                cp = cpct[0];
+                ct = cpct[1];
+                return true;
+            }
+
+        private:
+
+            HOST_DEVICE_PREFIX Base* do_clone() const override  {
+                return new ActuatorDiskModelInterp(*this);
+            }
+
+            HOST_DEVICE_PREFIX void do_print() const override {
+                printf("ActuatorDiskModelInterp radius and n = %f %d\n",
+                    this->radius_, static_cast<int>(this->nPoints_)
+                );
+            }
+
+            HOST_DEVICE_PREFIX void do_calculateForces( const Point3<real_t> * physicalPoints,
+                                                        const Point3<real_t> * ) override {
+
+                Vector3<real_t> windVelocityLocal = physicalPoints[0].orientation.getInverse().rotate(
+                    this->point_->windVelocityGlobal
+                );
+                const real_t velocityMagnitude = fabs(windVelocityLocal[2]);
+
+                // cp is not used!
+                const Vector2<real_t> cpct = this->cpct_interpolator_(velocityMagnitude);
+                auto fz = real_t(cpct[1] * real_t(0.5) * this->point_->density * pow(velocityMagnitude, 2.0));
+
+                Vector3<real_t> forcesLocal{0, 0, fz};
+                this->point_->forcesGlobal = physicalPoints[0].orientation.rotate(forcesLocal);
+            }
+
+        public:
+
+            uint_t nPoints_{0};
+            data_interpolation::DataInterpolator<real_t, Vector2<real_t>, false> cpct_interpolator_{};
+
         };
 
     }

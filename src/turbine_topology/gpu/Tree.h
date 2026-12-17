@@ -640,8 +640,58 @@ namespace turbine_core {
                                     power += orientation.getInverse().rotate((position - reference->position) % forcePoints[p].forcesGlobal)[2] * rotVelocity[2];
                                 }
                             }
-                        } // if blade
+                            // end if blade
+                        } else if (!!(treeList_[c]->component->componentType() & ComponentType::ROTOR_DISK)) {
+                            const auto & blockBB = blockInfo.getAABB();
+                            const auto position = treeList_[c]->component->discretisation()->points()[0].position;
+                            if( blockBB.contains(position) ) {
+                                auto reference = treeList_[c]->component->getReferencePointFromParent();
+                                auto orientation = reference->orientation;
+                                auto * forcePoints = treeList_[c]->component->forceModel()->points();
+                                assert(forcePoints && "Component returned null pointer as actuator data points.");
+                                
+                                const real_t radius = static_cast<discretisation::Disk*>(treeList_[c]->component->discretisation())->radius();
+                                const real_t area = math::pi * pow(radius,2);
+
+                                thrust += -orientation.getInverse().rotate(forcePoints[0].forcesGlobal)[2] * area;
+                            }
+                        } // end if rotor disk
                     } // loop components
+                }
+
+                HOST_DEVICE_PREFIX void do_getDiskPerformance(
+                        const blockforest::BlockInfo & blockInfo, real_t & uRotor, real_t & rho, real_t & cp, real_t & ct ) {
+                    
+                    uRotor = rho = cp = ct = real_t(0);
+
+                    for(int c = 1; c < treeLength_; ++c) {
+                        auto * current = treeList_[c];
+                        if(!(current->component->componentType() & ComponentType::ROTOR_DISK))
+                            continue;
+
+                        const auto & blockBB = blockInfo.getAABB();
+                        auto * diskPoint = current->component->discretisation()->points();
+                        if(!blockBB.contains(diskPoint[0].position))
+                            continue;
+
+                        auto * forceModel = current->component->forceModel();
+                        auto * forcePoint = forceModel ? forceModel->points() : nullptr;
+                        if(forcePoint == nullptr)
+                            continue;
+
+                        const real_t rotorVelocity = fabs(
+                            diskPoint[0].orientation.getInverse().rotate(forcePoint[0].windVelocityGlobal)[2]
+                        );
+                        const real_t density = forcePoint[0].density;
+
+                        real_t cp_{0}, ct_{0};
+                        if(forceModel->getDiskCoefficients(rotorVelocity, cp_, ct_)) {
+                            uRotor += rotorVelocity;
+                            rho += density;
+                            cp += cp_;
+                            ct += ct_;
+                        }
+                    }
                 }
 
                 HOST_DEVICE_PREFIX void do_calculateTorque( const blockforest::BlockInfo & blockInfo, real_t & torque ) {
@@ -693,6 +743,10 @@ namespace turbine_core {
                             omega = hub->relativeRotationalVelocity()[2];
                         } // if blade
                     } // loop components
+                }
+
+                HOST_DEVICE_PREFIX void do_getLastComponentType( ComponentType & type ) {
+                    type = treeList_[treeLength_-1]->component->componentType();
                 }
 
                 HOST_DEVICE_PREFIX void do_calculateMeanVelocity( const blockforest::BlockInfo & blockInfo, real_t & totalVelocity, uint_t & nbPoints ) {

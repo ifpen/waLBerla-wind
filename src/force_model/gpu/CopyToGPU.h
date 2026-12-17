@@ -20,7 +20,11 @@ namespace turbine_core {
         template< typename DensityAndVelocityInterpolator_T, typename ForceDistributor_T, typename TipLossModel_T >
         class ActuatorLineModel;
         template< typename DensityAndVelocityInterpolator_T, typename ForceDistributor_T >
-        class ActuatorDiskModel;
+        class ActuatorDiskModelBase;
+        template< typename DensityAndVelocityInterpolator_T, typename ForceDistributor_T >
+        class ActuatorDiskModelConst;
+        template< typename DensityAndVelocityInterpolator_T, typename ForceDistributor_T >
+        class ActuatorDiskModelInterp;
 
         class TipLossModel;
 
@@ -56,6 +60,10 @@ namespace turbine_core {
             template<typename ForceModel_T>
             HOST_PREFIX void copy( CopyToGPU<ForceModel_T> &, const std::shared_ptr<ForceModel_T> & );
 
+            template<> HOST_PREFIX void copy( CopyToGPU<ForceModel> &, const std::shared_ptr<ForceModel> & ) {
+                WALBERLA_ABORT("ForceModel: abstract base class cannot be copied.")
+            }
+
             template<typename DensityAndVelocityInterpolator_T, typename ForceDistributor_T, template<typename...> class ForceModel_T>
             HOST_PREFIX void copy( CopyToGPU<ForceModel_T<DensityAndVelocityInterpolator_T,ForceDistributor_T>> &,
                                    const std::shared_ptr<ForceModel_T<DensityAndVelocityInterpolator_T,ForceDistributor_T>> & );
@@ -73,7 +81,9 @@ namespace turbine_core {
                     new (static_cast<ActuatorData*>(data) + i) ActuatorData(_data[i].width, _data[i].polar);
                 }
 
-                (*gpuPtr) = new ActuatorLineModel<DensityAndVelocityInterpolator_T, ForceDistributor_T, TipLossModel_T>(elementLength, nPoints, data, *tipLossModel);
+                (*gpuPtr) = new ActuatorLineModel<DensityAndVelocityInterpolator_T, ForceDistributor_T, TipLossModel_T>(
+                    elementLength, nPoints, data, *tipLossModel
+                );
 
                 for(uint_t i = 0; i < nPoints; ++i) {
                     (static_cast<ActuatorData*>(data) + i)->~ActuatorData();
@@ -82,14 +92,27 @@ namespace turbine_core {
             }
 
             template< typename DensityAndVelocityInterpolator_T, typename ForceDistributor_T >
-            GLOBAL_PREFIX void newActuatorDiskModelOnGPU( ActuatorDiskModel<DensityAndVelocityInterpolator_T,ForceDistributor_T> ** gpuPtr, const real_t radius, const real_t dragCoefficient )
-            {
-                (*gpuPtr) = new ActuatorDiskModel<DensityAndVelocityInterpolator_T,ForceDistributor_T>(radius, dragCoefficient);
+            GLOBAL_PREFIX void newActuatorDiskModelConstOnGPU(
+                ActuatorDiskModelConst<DensityAndVelocityInterpolator_T,ForceDistributor_T> ** gpuPtr,
+                const real_t radius,
+                const real_t dragCoefficient
+            ) {
+                (*gpuPtr) = new ActuatorDiskModelConst<DensityAndVelocityInterpolator_T,ForceDistributor_T>(
+                    radius, dragCoefficient
+                );
             }
-
-            // template specialisation
-            template<> HOST_PREFIX void copy( CopyToGPU<ForceModel>& cpyToGPU, const std::shared_ptr<ForceModel> & cpuPtr ) {
-                WALBERLA_ABORT("Abstract base class cannot be copied.")
+            
+            template< typename DensityAndVelocityInterpolator_T, typename ForceDistributor_T >
+            GLOBAL_PREFIX void newActuatorDiskModelInterpOnGPU(
+                ActuatorDiskModelInterp<DensityAndVelocityInterpolator_T,ForceDistributor_T> ** gpuPtr,
+                const real_t radius,
+                const uint_t nPoints,
+                real_t * velocities,
+                Vector2<real_t> * cpcts
+            ){
+                (*gpuPtr) = new ActuatorDiskModelInterp<DensityAndVelocityInterpolator_T,ForceDistributor_T>(
+                    radius, nPoints, velocities, cpcts
+                );
             }
 
             // template specialisations
@@ -124,19 +147,50 @@ namespace turbine_core {
 
 
             template< typename DensityAndVelocityInterpolator_T, typename ForceDistributor_T >
-            HOST_PREFIX void copy( CopyToGPU<ActuatorDiskModel<DensityAndVelocityInterpolator_T,ForceDistributor_T>>& cpyToGPU,
-                                   const std::shared_ptr<ActuatorDiskModel<DensityAndVelocityInterpolator_T,ForceDistributor_T>> & cpuPtr ) {
+            HOST_PREFIX void copy( CopyToGPU<ActuatorDiskModelConst<DensityAndVelocityInterpolator_T,ForceDistributor_T>>& cpyToGPU,
+                                   const std::shared_ptr<ActuatorDiskModelConst<DensityAndVelocityInterpolator_T,ForceDistributor_T>> & cpuPtr ) {
 
-                // copy actuator data
-                // ActuatorData * d_actuatorData;
-                // gpuMalloc((void**)&d_actuatorData, nPoints * sizeof(ActuatorData) );
-                // gpuMemcpy(d_actuatorData, cpuPtr->point_, nPoints * sizeof(ActuatorData), gpuMemcpyHostToDevice);
-
-                newActuatorDiskModelOnGPU<<<1,1>>>(cpyToGPU.devicePtr, cpuPtr->radius_, cpuPtr->drag_);
+                newActuatorDiskModelConstOnGPU<<<1,1>>>(cpyToGPU.devicePtr, cpuPtr->radius_, cpuPtr->drag_);
                 gpuErrchk(gpuPeekAtLastError())
                 gpuErrchk(gpuDeviceSynchronize())
 
-                // gpuFree(d_actuatorData);
+            }
+
+            template< typename DensityAndVelocityInterpolator_T, typename ForceDistributor_T >
+            HOST_PREFIX void copy( CopyToGPU<ActuatorDiskModelInterp<DensityAndVelocityInterpolator_T,ForceDistributor_T>>& cpyToGPU,
+                                   const std::shared_ptr<ActuatorDiskModelInterp<DensityAndVelocityInterpolator_T,ForceDistributor_T>> & cpuPtr ) {
+
+                const uint_t nPoints = cpuPtr->cpct_interpolator()->length();
+
+                // create pointers to device data and allocate
+                real_t *d_velocities;
+                Vector2<real_t> *d_cpcts;
+                gpuMalloc((void**)&d_velocities, nPoints * sizeof(real_t));
+                gpuMalloc((void**)&d_cpcts, nPoints * sizeof(Vector2<real_t>));
+
+                // copy the data from the cpu to the gpu
+                gpuMemcpy(
+                    d_velocities, cpuPtr->cpct_interpolator()->x(),
+                    nPoints * sizeof(real_t), gpuMemcpyHostToDevice
+                );
+                gpuMemcpy(
+                    d_cpcts, cpuPtr->cpct_interpolator()->y(),
+                    nPoints * sizeof(Vector2<real_t>), gpuMemcpyHostToDevice
+                );
+
+                newActuatorDiskModelInterpOnGPU<<<1,1>>>(
+                    cpyToGPU.devicePtr, cpuPtr->radius_, nPoints, d_velocities, d_cpcts
+                );
+
+                gpuErrchk(gpuPeekAtLastError())
+                gpuErrchk(gpuDeviceSynchronize())
+
+                gpuFree(d_velocities);
+                gpuFree(d_cpcts);
+
+                gpuErrchk(gpuPeekAtLastError())
+                gpuErrchk(gpuDeviceSynchronize())
+
 
             }
         }
